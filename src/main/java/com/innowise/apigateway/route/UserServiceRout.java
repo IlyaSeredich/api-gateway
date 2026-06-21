@@ -12,10 +12,10 @@ public class UserServiceRout {
 
         return builder.routes()
 
-                .route("user-create", r -> r
+                .route("user-service", r -> r
                         .path("/api/users/**")
                         .and()
-                        .uri("http://localhost:8082")
+                        .uri("http://localhost:8081")
                 )
                 .build();
     }
