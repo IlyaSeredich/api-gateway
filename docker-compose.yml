@@ -1,0 +1,147 @@
+services:
+  postgres-us:
+    image: postgres:16
+    container_name: postgres-us
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: '${DB_DATABASE_US}'
+      POSTGRES_USER: '${DB_USER_US}'
+      POSTGRES_PASSWORD: '${DB_PASSWORD_US}'
+      APP_USER: '${APP_USER_US}'
+      APP_USER_PASSWORD: '${APP_USER_PASSWORD_US}'
+    ports:
+      - '${DB_PORT_US}:5432'
+    networks:
+      - user-service-network
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init/init-user.sh:/docker-entrypoint-initdb.d/init-user.sh
+
+  redis:
+    image: redis:7
+    container_name: redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    networks:
+      - user-service-network
+
+  user-service:
+    image: ilya1626/user-service
+    container_name: user-service
+    restart: unless-stopped
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    ports:
+      - '8081:8080'
+    networks:
+      - user-service-network
+    depends_on:
+      postgres-us:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  keycloak-database:
+    container_name: keycloak-database
+    image: postgres:16
+    restart: unless-stopped
+    volumes:
+      - keycloak_postgres:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    networks:
+      - auth-service-network
+    ports:
+      - '5431:5432'
+
+
+  keycloak-server:
+    container_name: keycloak-server
+    image: quay.io/keycloak/keycloak:26.4.5
+    command:
+      - start-dev
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: '${KC_ADMIN_USERNAME}'
+      KC_BOOTSTRAP_ADMIN_PASSWORD: '${KC_ADMIN_PASSWORD}'
+      KC_HOSTNAME: localhost
+      KC_HOSTNAME_ADMIN_URL: http://localhost:8080
+      KC_HTTP_PORT: 8080
+      KC_HOSTNAME_PORT: 8080
+      KC_HEALTH_ENABLED: true
+      KC_METRICS_ENABLED: true
+      KC_DB: postgres
+      KC_DB_URL_DATABASE: postgres
+      KC_DB_URL_HOST: keycloak-database
+      KC_DB_URL_PORT: 5432
+      KC_DB_USERNAME: postgres
+      KC_DB_PASSWORD: postgres
+      KC_DB_SCHEMA: public
+      KC_HTTP_ENABLED: true
+    restart: unless-stopped
+    depends_on:
+      - keycloak-database
+    networks:
+      - auth-service-network
+    ports:
+      - '8080:8080'
+
+  auth-service:
+    image: ilya1626/auth-service
+    container_name: auth-service
+    restart: unless-stopped
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    ports:
+      - '8082:8081'
+    networks:
+      - auth-service-network
+    depends_on:
+      keycloak-server:
+        condition: service_started
+
+  postgres-os:
+    image: postgres:16
+    container_name: postgres-os
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: '${DB_DATABASE_OS}'
+      POSTGRES_USER: '${DB_USER_OS}'
+      POSTGRES_PASSWORD: '${DB_PASSWORD_OS}'
+      APP_USER: '${APP_USER_OS}'
+      APP_USER_PASSWORD: '${APP_USER_PASSWORD_OS}'
+    ports:
+      - '${DB_PORT_OS}:5432'
+    networks:
+      - order-service-network
+    volumes:
+      - postgres_data_order_service:/var/lib/postgresql/data
+      - ./docker/postgres/init/init-user.sh:/docker-entrypoint-initdb.d/init-user.sh
+
+
+  order-service:
+    image: ilya1626/order-service
+    container_name: order-service
+    restart: unless-stopped
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    ports:
+      - '8083:8080'
+    networks:
+      - order-service-network
+    depends_on:
+      postgres:
+        condition: service_started
+
+
+volumes:
+  postgres_data:
+  keycloak_postgres:
+  postgres_data_order_service:
+
+networks:
+  user-service-network:
+  auth-service-network:
+  order-service-network:
